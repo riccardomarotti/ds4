@@ -2148,6 +2148,8 @@ static cli_config parse_options(int argc, char **argv) {
             c.engine.model_path = need_arg(&i, argc, argv, arg);
         } else if (!strcmp(arg, "--vision")) {
             c.engine.vision_path = need_arg(&i, argc, argv, arg);
+        } else if (!strcmp(arg, "--no-vision")) {
+            c.engine.no_vision = true;
         } else if (!strcmp(arg, "--image")) {
             c.gen.image_path = need_arg(&i, argc, argv, arg);
         } else if (!strcmp(arg, "--mtp")) {
@@ -2381,6 +2383,10 @@ static cli_config parse_options(int argc, char **argv) {
     }
     if (c.gen.perplexity_file_path && c.gen.prompt) {
         fprintf(stderr, "ds4: --perplexity-file does not use -p/--prompt-file\n");
+        exit(2);
+    }
+    if (c.engine.no_vision && (c.engine.vision_path || c.gen.image_path)) {
+        fprintf(stderr, "ds4: --no-vision cannot be combined with --vision or --image\n");
         exit(2);
     }
     if (c.gen.prefix.count != 0 && c.gen.raw_prompt) {

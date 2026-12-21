@@ -1171,12 +1171,9 @@ def test_vision_multimodal_parity(tmp: str) -> None:
             env=lock_env,
             binary=True,
         )
-        p_cpu_text = run(
-            [DS4_BIN, "--cpu", "-m", llm_gguf, "-p", "Describe",
-             "--nothink", "-n", "10", "--temp", "0", "--ctx", "64"],
-            env=lock_env,
-            binary=True,
-        )
+        text_args = ["-m", llm_gguf, "-p", "Describe", "--nothink",
+                     "-n", "10", "--temp", "0", "--ctx", "64"]
+        p_cpu_text = run([DS4_BIN, "--cpu", *text_args], env=lock_env, binary=True)
         assert p_cpu.stdout != p_cpu_text.stdout, f"{label}: image had no effect vs text-only"
         assert p_cpu.stdout != p_cpu_img2.stdout, f"{label}: distinct images produced identical output"
 
@@ -1203,9 +1200,35 @@ def test_vision_multimodal_parity(tmp: str) -> None:
                 assert p_gpu.stdout != p_gpu_text.stdout, f"{label}: CUDA GPU image had no effect"
                 assert p_ssd.stdout != p_gpu_text.stdout, f"{label}: CUDA SSD image had no effect"
 
+        # Save a text-only streaming reference before appending the encoder.
+        if gpu_flag:
+            text_stream = [DS4_BIN, gpu_flag, "--ssd-streaming",
+                           "--ssd-streaming-cache-experts", "8", *text_args]
+            p_ssd_text = run(text_stream, env=lock_env, binary=True)
+
         # Embed the same encoder. Compare like-for-like on each backend
         # and batch size, including a separate --vision override.
         m5c.append_vision(llm_gguf, vis_gguf)
+        disabled = run([DS4_BIN, "--cpu", "--no-vision", *text_args],
+                       env=lock_env, binary=True)
+        assert disabled.stdout == p_cpu_text.stdout
+        assert b"vision encoder loaded" not in disabled.stderr
+        if gpu_flag:
+            disabled_ssd = run([*text_stream, "--no-vision"], env=lock_env, binary=True)
+            assert disabled_ssd.stdout == p_ssd_text.stdout
+            assert b"vision encoder loaded" not in disabled_ssd.stderr
+        for incompatible in (["--vision", vis_gguf], ["--image", img1]):
+            rejected = subprocess.run(
+                [DS4_BIN, "--cpu", "--no-vision", *text_args, *incompatible],
+                capture_output=True, env={**os.environ, **lock_env},
+            )
+            assert rejected.returncode != 0 and b"--no-vision cannot be combined" in rejected.stderr
+            # Check both flag orders so option precedence cannot hide a conflict.
+            rejected = subprocess.run(
+                [DS4_BIN, "--cpu", *text_args, *incompatible, "--no-vision"],
+                capture_output=True, env={**os.environ, **lock_env},
+            )
+            assert rejected.returncode != 0 and b"--no-vision cannot be combined" in rejected.stderr
         embedded = ["-m", llm_gguf, *prompt]
         assert run([DS4_BIN, "--cpu", *embedded], env=lock_env, binary=True).stdout == p_cpu.stdout
         assert run([DS4_BIN, "--cpu", *base], env=lock_env, binary=True).stdout == p_cpu.stdout

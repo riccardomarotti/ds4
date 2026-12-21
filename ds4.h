@@ -172,6 +172,7 @@ typedef struct {
     bool dspark_confidence_threshold_set;
     bool cuda_tensor_parallel;
     bool ngrams_in_ram;  /* Preload the original Qwen BF16 table into host memory. */
+    bool no_vision;      /* Do not load an embedded or external vision encoder. */
     bool ssd_streaming;
     bool ssd_streaming_cold;
     bool ssd_streaming_full_layers_set;

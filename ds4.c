@@ -79261,6 +79261,11 @@ int ds4_engine_create_with_gpu_config(ds4_engine **out,
 static int ds4_engine_open_internal(ds4_engine **out,
                                      const ds4_engine_options *opt,
                                      const ds4_gpu_config *gpu_cfg) {
+    if (opt->no_vision && opt->vision_path) {
+        fprintf(stderr, "ds4: --no-vision cannot be combined with --vision\n");
+        *out = NULL;
+        return 1;
+    }
     ds4_engine *e = xcalloc(1, sizeof(*e));
 #if defined(DS4_ROCM_BUILD) && !defined(DS4_NO_GPU)
     g_glm_rocm_guard_available_baseline = 0;
@@ -79480,11 +79485,13 @@ static int ds4_engine_open_internal(ds4_engine **out,
     bool embedded_vision = false;
     if (ds4_model_is_mistral5()) {
         embedded_vision = model_take_mistral5_vision(&e->vision_model, &e->model);
-        if (embedded_vision && external_vision) {
+        /* Split off the appended encoder even in text-only mode so the
+         * language model's mmap and GPU budget exclude the vision weights. */
+        if (embedded_vision && (external_vision || opt->no_vision)) {
             model_close(&e->vision_model);
             embedded_vision = false;
         }
-    } else if (!external_vision && graph_backend && !opt->inspect_only &&
+    } else if (!opt->no_vision && !external_vision && graph_backend && !opt->inspect_only &&
                DS4_MODEL_VARIANT == DS4_VARIANT_QWEN4_35B) {
         embedded_vision = model_open_qwen_vision(&e->vision_model, &e->model);
     }
